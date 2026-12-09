@@ -19,7 +19,7 @@ class BookDetailParser
             upc: $this->upc($page),
             title: $this->text($main, 'h1'),
             price: $this->price($this->text($main, 'p.price_color')),
-            stock: $this->stock($this->text($main, 'p.instock.availability')),
+            stock: $this->stock($main),
             rating: $this->rating($main),
             category: $this->text($page, 'ul.breadcrumb li:nth-child(3) a'),
             url: $url,
@@ -64,10 +64,20 @@ class BookDetailParser
 
     /**
      * "In stock (22 available)" -> 22; "Out of stock" ou texto sem número -> 0.
+     *
+     * Único campo opcional: sem o parágrafo "instock" o estoque também é 0, e o livro
+     * continua sendo salvo. Todos os livros do site estão em estoque, então não há
+     * exemplo real de como um esgotado é marcado (README, "Problemas encontrados").
      */
-    private function stock(string $raw): int
+    private function stock(Crawler $main): int
     {
-        return preg_match('/\d+/', $raw, $match) ? (int) $match[0] : 0;
+        $node = $main->filter('p.instock.availability');
+
+        if ($node->count() === 0) {
+            return 0;
+        }
+
+        return preg_match('/\d+/', $node->text(), $match) ? (int) $match[0] : 0;
     }
 
     /**

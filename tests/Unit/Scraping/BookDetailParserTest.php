@@ -31,6 +31,22 @@ it('handles a mis-encoded pound sign, out of stock and five stars', function () 
         ->and($book->rating)->toBe(5);
 });
 
+it('assumes zero stock and keeps the book when the page has no in-stock paragraph', function () {
+    $html = preg_replace(
+        '/<p class="instock availability">.*?<\/p>/s',
+        '',
+        file_get_contents(fixture('book-detail.html')),
+    );
+
+    $book = (new BookDetailParser)->parse($html, 'https://books.toscrape.com/catalogue/x_1/index.html');
+
+    expect($html)->not->toContain('instock availability')
+        ->and($book->stock)->toBe(0)
+        ->and($book->upc)->toBe('a897fe39b1053632')
+        ->and($book->price)->toBe('51.77')
+        ->and($book->rating)->toBe(3);
+});
+
 it('maps the rating word to a number', function (string $word, int $rating) {
     $html = str_replace('star-rating Three', "star-rating {$word}", file_get_contents(fixture('book-detail.html')));
 
