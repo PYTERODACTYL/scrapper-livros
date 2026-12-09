@@ -11,7 +11,7 @@ class CategoryController extends Controller
     public function index(): AnonymousResourceCollection
     {
         return CategoryResource::collection(
-            Category::query()->withCount('books')->orderBy('name')->get(),
+            Category::query()->orderBy('name')->get(),
         );
     }
 }

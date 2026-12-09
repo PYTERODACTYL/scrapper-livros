@@ -20,8 +20,6 @@ class CategoryResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'slug' => $this->slug,
-            // Só na listagem de categorias, onde a contagem é carregada (withCount).
-            'books_count' => $this->whenCounted('books'),
         ];
     }
 }
