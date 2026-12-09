@@ -140,11 +140,11 @@ it('lists the price history of a book in chronological order', function () {
         ]]);
 });
 
-it('returns 404 in json for an unknown book', function (string $path) {
+it('returns 404 in json, without internal details, for an unknown book', function (string $path) {
     $this->get($path)
         ->assertNotFound()
         ->assertHeader('Content-Type', 'application/json')
-        ->assertJsonStructure(['message']);
+        ->assertExactJson(['message' => 'Resource not found.']);
 })->with([
     'id that does not exist' => '/books/999',
     'id that is not a number' => '/books/abc',

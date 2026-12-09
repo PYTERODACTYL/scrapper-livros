@@ -33,9 +33,6 @@ class ScrapeRunResource extends JsonResource
             'started_at' => $this->started_at?->toIso8601ZuluString(),
             'finished_at' => $this->finished_at?->toIso8601ZuluString(),
             'error' => $this->error_message,
-            'links' => [
-                'self' => route('scrape.show', $this->resource, absolute: false),
-            ],
         ];
     }
 }

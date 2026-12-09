@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\ScrapeRunReferenceResource;
 use App\Http\Resources\ScrapeRunResource;
 use App\Jobs\StartScrapeJob;
 use App\Models\ScrapeRun;
@@ -18,7 +19,7 @@ class ScrapeRunController extends Controller
             $active = ScrapeRun::active()->first();
 
             if ($active !== null) {
-                return ScrapeRunResource::make($active)
+                return ScrapeRunReferenceResource::make($active)
                     ->additional(['message' => 'A scrape is already in progress.'])
                     ->response()
                     ->setStatusCode(409);
@@ -27,7 +28,7 @@ class ScrapeRunController extends Controller
             $run = ScrapeRun::create();
             StartScrapeJob::dispatch($run);
 
-            return ScrapeRunResource::make($run)
+            return ScrapeRunReferenceResource::make($run)
                 ->response()
                 ->setStatusCode(202)
                 ->header('Location', route('scrape.show', $run, absolute: false));

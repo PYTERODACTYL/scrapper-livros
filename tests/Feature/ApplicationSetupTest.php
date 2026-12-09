@@ -11,5 +11,5 @@ it('renders errors as json without the api prefix', function () {
     $this->get('/does-not-exist')
         ->assertNotFound()
         ->assertHeader('Content-Type', 'application/json')
-        ->assertJsonStructure(['message']);
+        ->assertExactJson(['message' => 'Resource not found.']);
 });

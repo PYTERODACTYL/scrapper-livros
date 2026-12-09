@@ -14,7 +14,7 @@ it('starts a scrape in the background', function () {
 
     $response->assertAccepted()
         ->assertHeader('Location', "/scrape/{$run->id}")
-        ->assertJson(['data' => [
+        ->assertExactJson(['data' => [
             'id' => $run->id,
             'status' => 'pending',
             'links' => ['self' => "/scrape/{$run->id}"],
@@ -28,8 +28,14 @@ it('refuses a new scrape while another one is active', function (ScrapeStatus $s
 
     $this->postJson('/scrape')
         ->assertConflict()
-        ->assertJsonPath('data.id', $active->id)
-        ->assertJsonPath('message', 'A scrape is already in progress.');
+        ->assertExactJson([
+            'data' => [
+                'id' => $active->id,
+                'status' => $status->value,
+                'links' => ['self' => "/scrape/{$active->id}"],
+            ],
+            'message' => 'A scrape is already in progress.',
+        ]);
 
     expect(ScrapeRun::count())->toBe(1);
     Queue::assertNothingPushed();
@@ -54,7 +60,7 @@ it('shows the progress and stats of a scrape', function () {
 
     $this->getJson("/scrape/{$run->id}")
         ->assertOk()
-        ->assertJson(['data' => [
+        ->assertExactJson(['data' => [
             'id' => $run->id,
             'status' => 'running',
             'progress' => ['total_pages' => 50, 'processed_pages' => 18, 'percent' => 36],
@@ -68,7 +74,7 @@ it('shows the progress and stats of a scrape', function () {
 it('returns 404 in json for an unknown scrape', function (string $id) {
     $this->getJson("/scrape/{$id}")
         ->assertNotFound()
-        ->assertJsonStructure(['message']);
+        ->assertExactJson(['message' => 'Resource not found.']);
 })->with([
     'ulid that does not exist' => '01JFZ8K3M2Q7X9V4T6B1N5R8CD',
     'not a ulid' => 'abc',
