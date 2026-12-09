@@ -32,6 +32,20 @@ Coleta os livros do [Books to Scrape](https://books.toscrape.com), salva em MySQ
 
 **Tratamento.** A chave é `Str::slug(nome)`. Conferido contra o próprio site: nas 50 categorias, o slug gerado é idêntico ao que o site usa nos links (`catalogue/category/books/poetry_23/`). Se surgir uma categoria nova durante a coleta, o `firstOrCreate` a cria. No Laravel 13 ele é seguro contra corrida entre jobs: tenta o insert num savepoint e, se o índice único recusar, busca o registro existente.
 
+### Coleta presa em `running` quando uma página falha
+
+**Achado.** O fluxo planejado era `then` → `completed`, `catch` → registrar o erro e `finally` → `finished_at`, com `allowFailures()` para que uma página com problema não cancele as outras. Lendo o código do `Illuminate\Bus\Batch`: o `then` só roda quando `pendingJobs` chega a zero, e um job que falha de vez nunca decrementa esse contador. Ou seja, se uma página esgotar as tentativas, o `then` não roda. A coleta ficaria `running` para sempre, e o `POST /scrape` responderia 409 indefinidamente.
+
+**Tratamento.** O status de falha é decidido no `finally`, que roda sempre ao fim do batch: se `$batch->hasFailures()`, a coleta vira `failed`, com a mensagem registrada pelo `catch`. O `then` continua marcando `completed` quando tudo dá certo. Se o próprio `StartScrapeJob` falhar (por exemplo, com o site fora do ar), o método `failed()` dele marca a coleta como `failed`. O teste `fails the scrape, instead of leaving it running, when a page fails for good` executa os callbacks do batch na ordem em que o Laravel os chama.
+
+Falhas de um único livro (HTTP, parsing ou banco) não derrubam a página: viram `books_failed` e ficam registradas no log com a URL.
+
+### Dois `POST /scrape` simultâneos
+
+**Achado.** A regra "só uma coleta ativa" é uma checagem seguida de uma criação. Duas requisições quase simultâneas passariam pela checagem antes de qualquer uma criar a coleta, e duas coletas rodariam em paralelo sobre os mesmos livros.
+
+**Tratamento.** A checagem e a criação rodam sob `Cache::lock` (no Redis, que é atômico). A segunda requisição espera o lock e então encontra a coleta recém-criada, respondendo 409.
+
 ### Tabela de batches já incluída no skeleton
 
 **Achado.** O plano previa `php artisan make:queue-batches-table`, mas no Laravel 13 a migration `0001_01_01_000002_create_jobs_table` já cria a tabela `job_batches`. Rodar o comando geraria uma migration duplicada, e o `migrate` quebraria.
