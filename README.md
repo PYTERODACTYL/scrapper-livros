@@ -20,6 +20,18 @@ Coleta os livros do [Books to Scrape](https://books.toscrape.com), salva em MySQ
 
 **Tratamento.** `books.url` é `varchar(500)`, e o índice único ainda cabe (2000 bytes em utf8mb4, abaixo do limite de 3072 do InnoDB). `books.title` ficou em `varchar(255)`.
 
+### Risco de deadlock ao somar os contadores da coleta
+
+**Achado.** Cada livro salvo grava uma linha no histórico de preços, que tem FK para `scrape_runs`. No InnoDB, essa checagem de FK trava a linha da coleta em modo compartilhado até o fim da transação. Se o contador (`books_created++`) fosse incrementado na mesma transação, cada job pediria o lock exclusivo dessa linha enquanto outro job ainda segura o compartilhado. Com jobs em paralelo, isso dá deadlock.
+
+**Tratamento.** No `BookUpsertService`, a transação cobre só o livro e o histórico, que precisam ser atômicos. O `increment()` do contador roda depois do commit: é um `UPDATE ... SET x = x + 1` isolado, também atômico.
+
+### Ligação entre o livro e a categoria sincronizada
+
+**Achado.** A página de detalhe traz o nome da categoria no breadcrumb (`Poetry`), não o identificador. As categorias são sincronizadas a partir da barra lateral da home, então os dois lados precisam gerar a mesma chave.
+
+**Tratamento.** A chave é `Str::slug(nome)`. Conferido contra o próprio site: nas 50 categorias, o slug gerado é idêntico ao que o site usa nos links (`catalogue/category/books/poetry_23/`). Se surgir uma categoria nova durante a coleta, o `firstOrCreate` a cria. No Laravel 13 ele é seguro contra corrida entre jobs: tenta o insert num savepoint e, se o índice único recusar, busca o registro existente.
+
 ### Tabela de batches já incluída no skeleton
 
 **Achado.** O plano previa `php artisan make:queue-batches-table`, mas no Laravel 13 a migration `0001_01_01_000002_create_jobs_table` já cria a tabela `job_batches`. Rodar o comando geraria uma migration duplicada, e o `migrate` quebraria.
