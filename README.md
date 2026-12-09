@@ -77,7 +77,7 @@ curl -i -X POST http://localhost:8080/scrape
 HTTP/1.1 202 Accepted
 Location: /scrape/01m9e8r7farrdnbb0qey44t5wx
 
-{"data":{"id":"01m9e8r7farrdnbb0qey44t5wx","status":"pending", ... ,"links":{"self":"/scrape/01m9e8r7farrdnbb0qey44t5wx"}}}
+{"data":{"id":"01m9e8r7farrdnbb0qey44t5wx","status":"pending","links":{"self":"/scrape/01m9e8r7farrdnbb0qey44t5wx"}}}
 ```
 
 ```bash
@@ -92,13 +92,16 @@ curl http://localhost:8080/scrape/01m9e8r7farrdnbb0qey44t5wx
     "stats": { "created": 360, "updated": 0, "unchanged": 0, "failed": 0 },
     "started_at": "2026-12-09T20:43:40Z",
     "finished_at": null,
-    "error": null,
-    "links": { "self": "/scrape/01m9e8r7farrdnbb0qey44t5wx" }
+    "error": null
   }
 }
 ```
 
-A coleta completa (50 páginas de listagem + 1000 páginas de detalhe) levou 107 s com um worker. A primeira terminou com `created: 1000`; a segunda, com `unchanged: 1000` e nenhum livro duplicado. Os status possíveis são `pending`, `running`, `completed` e `failed`. Um novo `POST /scrape` enquanto a coleta está ativa responde `409` com os dados dela.
+A coleta completa (50 páginas de listagem + 1000 páginas de detalhe) levou 107 s com um worker. A primeira terminou com `created: 1000`; a segunda, com `unchanged: 1000` e nenhum livro duplicado. Os status possíveis são `pending`, `running`, `completed` e `failed`. Um novo `POST /scrape` enquanto a coleta está ativa responde `409` com o id, o status e o link da coleta ativa:
+
+```json
+{"data":{"id":"01m9e8r7farrdnbb0qey44t5wx","status":"running","links":{"self":"/scrape/01m9e8r7farrdnbb0qey44t5wx"}},"message":"A scrape is already in progress."}
+```
 
 **Listar com filtros**
 
@@ -143,13 +146,19 @@ curl "http://localhost:8080/books?min_rating=9"   # 422
 ```json
 {"message":"The min rating field must be between 1 and 5.","errors":{"min_rating":["The min rating field must be between 1 and 5."]}}
 ```
-Um livro inexistente (`/books/999999`) ou uma coleta inexistente responde `404` em JSON.
+```bash
+curl http://localhost:8080/books/999999   # 404
+```
+```json
+{"message":"Resource not found."}
+```
+Uma coleta ou rota inexistente responde o mesmo `404`.
 
 ## Como funciona
 
 ```
 POST /scrape
-  ├─ coleta pendente ou rodando? → 409 com os dados dela
+  ├─ coleta pendente ou rodando? → 409 com o id dela
   └─ cria ScrapeRun (pending) → StartScrapeJob na fila → 202 + Location
 
 StartScrapeJob
@@ -191,7 +200,8 @@ ScrapeCatalogPageJob (uma página do catálogo)
 - **Dinheiro nunca em `float`.** Usei `decimal(10,2)` no banco, cast `decimal:2` no model e `string` no PHP (`BookData::$price`). A comparação de preço usa `bccomp`, e a API devolve o preço como string (`"51.77"`), sem perda de precisão no JSON.
 - **Categorias sincronizadas antes dos jobs paralelos.** O `StartScrapeJob` cria as 50 categorias da home uma vez, com `upsert` por `slug`. Assim os 50 jobs não disputam a criação da mesma categoria.
 - **Contadores com `increment()`.** Vários jobs atualizam a mesma coleta ao mesmo tempo. O `UPDATE ... SET x = x + 1` é atômico no banco, enquanto ler, somar e salvar perderia atualizações.
-- **Sem prefixo `/api` e erros sempre em JSON.** Usei `apiPrefix: ''` para as rotas ficarem como no enunciado. Como o skeleton só renderiza JSON para `api/*`, a aplicação força JSON em todo erro (`shouldRenderJsonWhen`).
+- **Sem prefixo `/api` e erros sempre em JSON.** Usei `apiPrefix: ''` para as rotas ficarem como no enunciado. Como o skeleton só renderiza JSON para `api/*`, a aplicação força JSON em todo erro (`shouldRenderJsonWhen`). Todo 404 responde `Resource not found.`: a mensagem padrão do Laravel para um registro inexistente traz o nome da classe do model (`App\Models\Book`).
+- **Respostas no formato exato da especificação.** O `POST /scrape` devolve só a referência da coleta (`ScrapeRunReferenceResource`: id, status e link), e o `GET /scrape/{id}` devolve o status completo (`ScrapeRunResource`). Os testes da API usam `assertExactJson`, que reprova campos a mais.
 - **Validação em `FormRequest` e filtros num scope do model.** O controller fica com uma cadeia de query curta. O filtro de categoria usa o `slug`, o mesmo valor que `/categories` mostra.
 - **ULID como id da coleta.** O id aparece na URL: o ULID não é sequencial (não dá para adivinhar outras coletas) e mesmo assim é ordenável por data.
 - **Testes em MySQL, não em SQLite.** Índice único, `decimal`, transações e locks são exatamente o que o projeto precisa testar, e o SQLite se comporta diferente nesses pontos. O custo é rodar os testes dentro do Docker.
@@ -295,7 +305,8 @@ Usei o Claude Code (Claude Opus) como par de programação durante todo o projet
 **Como foi o trabalho.** Antes da primeira linha de código, defini num documento de especificação a stack, o modelo de dados, os seletores do site, o fluxo em segundo plano, os contratos da API e um roteiro em sete etapas (setup, banco, parsers, upsert, coleta, API e acabamento). A IA trabalhou uma etapa por vez a partir dele. Ela escreveu a maior parte do código e dos testes, rodou a suíte a cada etapa e validou a coleta contra o site real, e cada entrega vinha com o motivo das decisões. Eu revisei o código de cada etapa, pedi as mudanças abaixo e fiz os commits.
 
 **O que pedi para mudar em relação ao que a IA entregou:**
-- A listagem de categorias veio com um campo `books_count` a mais. Pedi para remover e manter o formato exato do contrato. O teste passou a usar `assertExactJson`, que reprova campos extras.
+- A listagem de categorias veio com um campo `books_count` a mais, e as respostas do `/scrape` tinham campos além dos exemplos da especificação. Pedi para manter o formato exato do contrato, e os testes passaram a usar `assertExactJson`, que reprova campos extras.
+- Com o debug desligado, o 404 ainda mostrava o nome da classe do model. Pedi uma mensagem genérica.
 - O `.env.example` veio com `APP_DEBUG=true`. Depois de comparar prós e contras de expor o debug, mantive `false`; o diagnóstico fica nos logs dos containers.
 - Quando a IA apontou que o site não tem nenhum livro esgotado para conferir a marcação, decidi que esse caso não podia interromper a coleta e pedi que ficasse registrado como achado (primeira seção de [Problemas encontrados](#problemas-encontrados-e-como-foram-tratados)).
 
