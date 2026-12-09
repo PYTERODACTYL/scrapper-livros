@@ -46,6 +46,12 @@ Falhas de um único livro (HTTP, parsing ou banco) não derrubam a página: vira
 
 **Tratamento.** A checagem e a criação rodam sob `Cache::lock` (no Redis, que é atômico). A segunda requisição espera o lock e então encontra a coleta recém-criada, respondendo 409.
 
+### `max_price` sozinho reprovado pela regra `gte:min_price`
+
+**Achado.** A especificação pede `max_price` com `gte:min_price`. Na regra do Laravel, quando o `min_price` não vem na query, o valor comparado é `null`, a checagem de tipo falha e a validação reprova. Ou seja, `GET /books?max_price=30` respondia 422 dizendo que `max_price` precisa ser maior ou igual a um campo que nem foi enviado. Confirmado lendo `validateGte` e executando a regra isolada.
+
+**Tratamento.** No `ListBooksRequest`, o `gte` só é aplicado quando o `min_price` vem: `Rule::when($this->filled('min_price'), ['gte:min_price'])`. Quando os dois vêm, a comparação do Laravel usa `BigNumber` (brick/math), sem float. O dataset `by maximum price alone (inclusive)` cobre o caso.
+
 ### Tabela de batches já incluída no skeleton
 
 **Achado.** O plano previa `php artisan make:queue-batches-table`, mas no Laravel 13 a migration `0001_01_01_000002_create_jobs_table` já cria a tabela `job_batches`. Rodar o comando geraria uma migration duplicada, e o `migrate` quebraria.
