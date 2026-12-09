@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Enums\ScrapeStatus;
 use Database\Factories\ScrapeRunFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -18,12 +20,18 @@ class ScrapeRun extends Model
     use HasFactory, HasUlids;
 
     /**
-     * Espelha o default do banco, para o model recém-criado já sair como pending.
+     * Espelha os defaults do banco, para o model recém-criado já sair como pending e
+     * com os contadores zerados (sem precisar recarregar do banco).
      *
      * @var array<string, mixed>
      */
     protected $attributes = [
         'status' => ScrapeStatus::Pending->value,
+        'processed_pages' => 0,
+        'books_created' => 0,
+        'books_updated' => 0,
+        'books_unchanged' => 0,
+        'books_failed' => 0,
     ];
 
     /**
@@ -42,5 +50,14 @@ class ScrapeRun extends Model
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Coletas que ainda não terminaram: enquanto existir uma, não se inicia outra.
+     */
+    #[Scope]
+    protected function active(Builder $query): void
+    {
+        $query->whereIn('status', [ScrapeStatus::Pending, ScrapeStatus::Running]);
     }
 }
