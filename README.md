@@ -1,58 +1,33 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Books Scraper
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Coleta os livros do [Books to Scrape](https://books.toscrape.com), salva em MySQL e expõe os dados por uma API REST em Laravel 13.
 
-## About Laravel
+## Problemas encontrados e como foram tratados
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+### Marcação desconhecida para livro fora de estoque
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+**Achado.** O estoque é lido do parágrafo `p.instock.availability` (`In stock (22 available)`). No catálogo atual, os 1000 livros estão em estoque: as 50 páginas de listagem trazem `class="instock availability"` em todos eles. Por isso não existe no site um exemplo real de como um livro esgotado é marcado. A própria classe `instock` sugere que um esgotado use outra (por exemplo, `outofstock`), mas isso não pode ser conferido.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+**Risco.** Se o estoque fosse um campo obrigatório como os outros, um livro esgotado sem esse parágrafo lançaria `ParsingException` e não seria salvo.
 
-## Learning Laravel
+**Tratamento.** O estoque é o único campo opcional do `BookDetailParser`. Sem o parágrafo, o estoque é gravado como `0` e o livro é salvo com todos os outros dados (UPC, título, preço, avaliação e categoria), que continuam obrigatórios. Não foi criado nenhum seletor para a marcação hipotética. O teste `assumes zero stock and keeps the book when the page has no in-stock paragraph` remove o parágrafo da página real e confere o resultado.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+**Limitação aceita.** Se o site mudar a marcação de estoque de todos os livros, o estoque passa a ser gravado como `0` sem erro. A troca foi consciente: a prioridade é a coleta não parar, e o estoque é o único campo em que a ausência tem uma leitura plausível (indisponível). Uma mudança no resto da página continua falhando de forma explícita.
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### URL de livro perto do limite de `varchar(255)`
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+**Achado.** Medindo as 50 páginas do catálogo, o maior título tem 205 caracteres e a maior URL absoluta tem 246. Com `varchar(255)` e o MySQL em modo strict, um título um pouco maior faria o insert falhar.
 
-## Agentic Development
+**Tratamento.** `books.url` é `varchar(500)`, e o índice único ainda cabe (2000 bytes em utf8mb4, abaixo do limite de 3072 do InnoDB). `books.title` ficou em `varchar(255)`.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### Tabela de batches já incluída no skeleton
 
-```bash
-composer require laravel/boost --dev
+**Achado.** O plano previa `php artisan make:queue-batches-table`, mas no Laravel 13 a migration `0001_01_01_000002_create_jobs_table` já cria a tabela `job_batches`. Rodar o comando geraria uma migration duplicada, e o `migrate` quebraria.
 
-php artisan boost:install
-```
+**Tratamento.** O comando não foi usado; a tabela vem da migration do skeleton.
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### Imagem do Composer com PHP diferente do runtime
 
-## Contributing
+**Achado.** A imagem `composer:2` vem com PHP 8.5, mas o projeto roda em PHP 8.4. Resolver as dependências nela poderia gerar um `composer.lock` com pacotes que exigem 8.5.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+**Tratamento.** A imagem do Composer só baixou o skeleton (`create-project --no-install`). Todas as dependências foram instaladas dentro da imagem do projeto, com PHP 8.4.
