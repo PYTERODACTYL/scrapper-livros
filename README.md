@@ -68,6 +68,15 @@ Parâmetros de `GET /books`, todos opcionais:
 | `per_page` | inteiro de 1 a 100 (padrão 20) |
 | `page` | inteiro `>= 1` |
 
+**Collection do Postman.** Importe [`docs/books-scraper.postman_collection.json`](docs/books-scraper.postman_collection.json) (o formato também abre no Insomnia, Bruno e Hoppscotch). São três pastas:
+- **Coleta:** o `POST /scrape` guarda o id da coleta na variável `scrapeId`, que o "Acompanhar coleta" usa.
+- **Livros:** os filtros estão listados, desativados, na aba Params, e há um exemplo com o filtro combinado.
+- **Erros:** os casos de `422` e `404`.
+
+Se trocar a porta, ajuste a variável `baseUrl`. A collection serve para explorar a API; os testes automatizados são os do Pest.
+
+Os exemplos abaixo usam `curl`. No Windows PowerShell 5.1, `curl` é um alias de `Invoke-WebRequest` e não aceita essas opções: use `curl.exe` no lugar.
+
 **Disparar a coleta e acompanhar**
 
 ```bash

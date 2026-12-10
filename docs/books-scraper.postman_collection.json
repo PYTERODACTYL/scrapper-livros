@@ -1,0 +1,187 @@
+{
+  "info": {
+    "name": "Books Scraper",
+    "description": "API do Books Scraper. Suba o projeto com `docker compose up -d --build`; se trocou a porta (`APP_PORT`), ajuste a variável `baseUrl` da collection.\n\nComece por **Coleta → Disparar coleta**: o id da coleta fica guardado na variável `scrapeId`, usada por **Acompanhar coleta**.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080", "type": "string" },
+    { "key": "scrapeId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Coleta",
+      "item": [
+        {
+          "name": "Disparar coleta",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 202 (coleta nova) e 409 (já existe uma ativa) trazem o id da coleta.",
+                  "if ([202, 409].includes(pm.response.code)) {",
+                  "    pm.collectionVariables.set('scrapeId', pm.response.json().data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/scrape", "host": ["{{baseUrl}}"], "path": ["scrape"] },
+            "description": "**202**: coleta criada, com id, status e link (também no header `Location`). O id fica guardado em `scrapeId`."
+          }
+        },
+        {
+          "name": "Acompanhar coleta",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/scrape/{{scrapeId}}", "host": ["{{baseUrl}}"], "path": ["scrape", "{{scrapeId}}"] },
+            "description": "**200**: status, progresso, contadores, datas e erro. Repita até o status virar `completed`, o que leva cerca de 2 minutos."
+          }
+        },
+        {
+          "name": "Disparar com coleta ativa (409)",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{baseUrl}}/scrape", "host": ["{{baseUrl}}"], "path": ["scrape"] },
+            "description": "Rode enquanto a coleta anterior está `pending` ou `running`. **409**: devolve o id da coleta ativa e não cria outra."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Livros",
+      "item": [
+        {
+          "name": "Listar livros",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/books",
+              "host": ["{{baseUrl}}"],
+              "path": ["books"],
+              "query": [
+                { "key": "category", "value": "poetry", "description": "Slug de uma categoria (veja Listar categorias).", "disabled": true },
+                { "key": "min_price", "value": "20", "description": "Preço mínimo, inclusivo, com até 2 casas decimais.", "disabled": true },
+                { "key": "max_price", "value": "60", "description": "Preço máximo, inclusivo. Maior ou igual a min_price quando os dois vêm.", "disabled": true },
+                { "key": "min_rating", "value": "3", "description": "Avaliação mínima, de 1 a 5.", "disabled": true },
+                { "key": "per_page", "value": "20", "description": "Itens por página, de 1 a 100. Padrão 20.", "disabled": true },
+                { "key": "page", "value": "2", "description": "Número da página.", "disabled": true }
+              ]
+            },
+            "description": "**200**: lista paginada, 20 livros por página, ordenada por id. Os filtros estão desativados na aba Params: marque os que quiser."
+          }
+        },
+        {
+          "name": "Filtro combinado",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/books?category=poetry&min_price=20&max_price=60&min_rating=3&per_page=2",
+              "host": ["{{baseUrl}}"],
+              "path": ["books"],
+              "query": [
+                { "key": "category", "value": "poetry" },
+                { "key": "min_price", "value": "20" },
+                { "key": "max_price", "value": "60" },
+                { "key": "min_rating", "value": "3" },
+                { "key": "per_page", "value": "2" }
+              ]
+            },
+            "description": "**200**: Poesia entre £20 e £60 com avaliação 3 ou mais, 2 por página."
+          }
+        },
+        {
+          "name": "Detalhe do livro",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/books/1", "host": ["{{baseUrl}}"], "path": ["books", "1"] },
+            "description": "**200**: o livro com a categoria."
+          }
+        },
+        {
+          "name": "Histórico de preços",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/books/1/price-history", "host": ["{{baseUrl}}"], "path": ["books", "1", "price-history"] },
+            "description": "**200**: os preços do livro, do mais antigo ao mais recente. Uma linha nova só entra quando o preço muda."
+          }
+        },
+        {
+          "name": "Listar categorias",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/categories", "host": ["{{baseUrl}}"], "path": ["categories"] },
+            "description": "**200**: as categorias em ordem alfabética, com o `slug` usado no filtro `category`."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Erros",
+      "item": [
+        {
+          "name": "Avaliação fora da faixa (422)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/books?min_rating=9",
+              "host": ["{{baseUrl}}"],
+              "path": ["books"],
+              "query": [{ "key": "min_rating", "value": "9" }]
+            },
+            "description": "**422**: `min_rating` precisa estar entre 1 e 5."
+          }
+        },
+        {
+          "name": "Faixa de preço invertida (422)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/books?min_price=50&max_price=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["books"],
+              "query": [
+                { "key": "min_price", "value": "50" },
+                { "key": "max_price", "value": "10" }
+              ]
+            },
+            "description": "**422**: `max_price` precisa ser maior ou igual a `min_price`."
+          }
+        },
+        {
+          "name": "Categoria inexistente (422)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/books?category=nao-existe",
+              "host": ["{{baseUrl}}"],
+              "path": ["books"],
+              "query": [{ "key": "category", "value": "nao-existe" }]
+            },
+            "description": "**422**: o slug não corresponde a nenhuma categoria."
+          }
+        },
+        {
+          "name": "Livro inexistente (404)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/books/999999", "host": ["{{baseUrl}}"], "path": ["books", "999999"] },
+            "description": "**404**: `{\"message\": \"Resource not found.\"}`."
+          }
+        },
+        {
+          "name": "Coleta inexistente (404)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/scrape/01JFZ8K3M2Q7X9V4T6B1N5R8CD", "host": ["{{baseUrl}}"], "path": ["scrape", "01JFZ8K3M2Q7X9V4T6B1N5R8CD"] },
+            "description": "**404**: `{\"message\": \"Resource not found.\"}`."
+          }
+        }
+      ]
+    }
+  ]
+}
